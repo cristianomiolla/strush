@@ -645,6 +645,9 @@
                     opacity: 0;
                     pointer-events: none;
                     z-index: 100;
+                    /* Ombra in CSS e non dentro l'SVG: Safari rasterizza gli SVG
+                       con filtri a bassa risoluzione e il fumetto risultava sfocato */
+                    filter: drop-shadow(0 3px 8px rgba(148, 149, 234, 0.4));
                 }
 
                 .hero-message.show {
