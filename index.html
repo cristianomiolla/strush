@@ -314,42 +314,74 @@
 
         // Spritesheet config: 8 colonne x 9 righe, 72 frame
         const COLS = 8;
+        const ROWS = 9;
         const TOTAL_FRAMES = 72;
         const FPS = 24;
         const FRAME_DELAY = 1000 / FPS;
+        // Rete di sicurezza: dopo questo tempo il preloader sparisce comunque
+        const MAX_PRELOADER_MS = 8000;
 
-        // Su mobile usa spritesheet pre-ridimensionata (no scaling GPU)
-        const isMobile = window.innerWidth <= 768;
-        const FRAME_W = isMobile ? 600 : 1200;
-        const FRAME_H = isMobile ? 337 : 675;
+        // iPhone/iPad (anche iPadOS che si presenta come Mac): sempre spritesheet
+        // leggera. Quella desktop è 9600x6075 px (~58 megapixel, ~230 MB
+        // decodificata) e supera i limiti di memoria per immagini di Safari iOS.
+        const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isMobile = isIOS || window.innerWidth <= 768;
 
-        canvas.width = FRAME_W;
-        canvas.height = FRAME_H;
+        // Dimensioni del frame: calcolate dall'immagine caricata (vedi onload),
+        // così il ritaglio è sempre corretto qualunque file venga usato.
+        let FRAME_W = isMobile ? 600 : 1200;
+        let FRAME_H = isMobile ? 337 : 675;
 
         let currentFrame = 0;
         let animationEnded = false;
         let pageLoaded = false;
 
-        // Carica la spritesheet (mobile: pre-ridimensionata 445KB, desktop: full 990KB)
+        // Carica la spritesheet (mobile: pre-ridimensionata 445KB, desktop: full 990KB).
+        // Nota: NON si usa canvas.toDataURL('image/webp') per rilevare il supporto
+        // WebP: Safari sa mostrare i WebP ma non sa generarli da canvas, quindi quel
+        // test falliva su tutti gli iPhone e caricava il PNG gigante da desktop.
+        const sources = isMobile
+            ? ['assets/spritesheet/logo-reveal-spritesheet-mobile.webp']
+            : ['assets/spritesheet/logo-reveal-spritesheet.webp',
+               'assets/spritesheet/logo-reveal-spritesheet.png'];
+        let sourceIndex = 0;
+
         const spritesheet = new Image();
         spritesheet.decoding = 'async';
         spritesheet.onload = function() {
+            if (animationEnded) return;
+            FRAME_W = Math.floor(spritesheet.naturalWidth / COLS);
+            FRAME_H = Math.floor(spritesheet.naturalHeight / ROWS);
+            canvas.width = FRAME_W;
+            canvas.height = FRAME_H;
             drawFrame(0);
             requestAnimationFrame(startAnimation);
         };
         spritesheet.onerror = function() {
-            console.error('Failed to load spritesheet');
+            sourceIndex++;
+            if (sourceIndex < sources.length) {
+                spritesheet.src = sources[sourceIndex];
+            } else {
+                // Nessuna spritesheet disponibile: salta l'animazione
+                console.error('Failed to load spritesheet');
+                finishAnimation();
+            }
         };
-        // WebP con fallback PNG
-        var testWebP = document.createElement('canvas');
-        var supportsWebP = testWebP.toDataURL && testWebP.toDataURL('image/webp').indexOf('data:image/webp') === 0;
-        if (supportsWebP) {
-            spritesheet.src = isMobile
-                ? 'assets/spritesheet/logo-reveal-spritesheet-mobile.webp'
-                : 'assets/spritesheet/logo-reveal-spritesheet.webp';
-        } else {
-            spritesheet.src = 'assets/spritesheet/logo-reveal-spritesheet.png';
+        spritesheet.src = sources[sourceIndex];
+
+        function finishAnimation() {
+            animationEnded = true;
+            removePreloader();
         }
+
+        // Se qualcosa va storto (immagine lenta, pagina che non finisce di
+        // caricare, browser che sospende l'animazione) il sito non resta bloccato.
+        setTimeout(function() {
+            animationEnded = true;
+            pageLoaded = true;
+            removePreloader();
+        }, MAX_PRELOADER_MS);
 
         function drawFrame(frame) {
             const col = frame % COLS;
@@ -368,6 +400,9 @@
             let animationId;
 
             function animate(currentTime) {
+                // Preloader già chiuso dalla rete di sicurezza: fermati
+                if (animationEnded) return;
+
                 const elapsed = currentTime - lastFrameTime;
 
                 if (elapsed >= FRAME_DELAY) {
@@ -391,8 +426,10 @@
         }
 
         // Remove preloader con fade-out
+        let preloaderRemoved = false;
         function removePreloader() {
-            if (animationEnded && pageLoaded) {
+            if (animationEnded && pageLoaded && !preloaderRemoved) {
+                preloaderRemoved = true;
                 preloader.classList.add('fade-out');
 
                 setTimeout(function() {
