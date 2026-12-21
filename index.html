@@ -2028,6 +2028,15 @@ text-shadow: 0 0px 20px #9495EA33;
             animation: mf-stick 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) both;
         }
 
+        /* Finita l'animazione, lo sticker torna un elemento statico (stessa
+           inclinazione e ombra dell'ultimo fotogramma). Se l'animazione resta
+           applicata, Safari lo tiene come livello a parte disegnato a bassa
+           risoluzione e lo sticker si vede sfocato. */
+        #manifesto.mf-js .is-visible .mf-sticker.is-stuck {
+            animation: none;
+            opacity: 1;
+        }
+
         #manifesto.mf-js .is-visible .mf-bubble,
         #manifesto.mf-js .mf-claim.is-visible {
             opacity: 1;
@@ -2161,6 +2170,13 @@ text-shadow: 0 0px 20px #9495EA33;
             if (!('IntersectionObserver' in window) || reduced) return;
 
             section.classList.add('mf-js');
+
+            // A fine "schiaffo" togli l'animazione (vedi .is-stuck nel CSS)
+            section.querySelectorAll('.mf-sticker').forEach(function (sticker) {
+                sticker.addEventListener('animationend', function (e) {
+                    if (e.animationName === 'mf-stick') sticker.classList.add('is-stuck');
+                });
+            });
 
             const items = section.querySelectorAll('.mf-beat, .mf-claim');
             const observer = new IntersectionObserver(function (entries) {
